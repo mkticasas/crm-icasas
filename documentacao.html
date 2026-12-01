@@ -224,6 +224,8 @@ button,input,select,textarea{font-family:inherit;font-size:14px;}
     <div class="cab">
       <div class="titulo">Obras em documentação</div>
       <div class="contador-obras" title="Obras ativas — as concluídas não entram na conta"><span class="contador-num" id="contadorNum">–</span><span class="contador-lbl">em<br>andamento</span></div>
+      <div class="contador-obras" title="Obras ativas que ainda estão na parte de documentação (antes da Alvenaria)"><span class="contador-num" id="contadorDocumental" style="color:var(--text);">–</span><span class="contador-lbl">em<br>documentação</span></div>
+      <div class="contador-obras" title="Obras ativas que já começaram a construção (da Alvenaria em diante)"><span class="contador-num" id="contadorIniciadas" style="color:#f59e0b;">–</span><span class="contador-lbl">obras<br>iniciadas</span></div>
       <div class="contador-obras" title="Obras com todas as etapas concluídas (coluna Concluídas)"><span class="contador-num" id="contadorEntregues" style="color:var(--green,#22c55e);">–</span><span class="contador-lbl">obras<br>entregues</span></div>
       <input type="text" class="busca" id="busca" placeholder="Buscar por nome ou endereço" oninput="desenhar()">
       <button class="btn btn-p" style="margin-left:auto;white-space:nowrap;" onclick="abrirNovaObra()">+ Nova obra</button>
@@ -305,7 +307,7 @@ button,input,select,textarea{font-family:inherit;font-size:14px;}
     <div class="modal-corpo">
       <div class="campo"><label>Nome do cliente / obra</label><input type="text" id="novaNome" style="width:100%"></div>
       <div class="campo"><label>Endereço</label><input type="text" id="novaEndereco" style="width:100%"></div>
-      <button class="btn btn-p" style="width:100%;margin-top:18px" onclick="salvarNovaObra()">Criar obra</button>
+      <button class="btn btn-p" id="btnCriarObra" style="width:100%;margin-top:18px" onclick="salvarNovaObra()">Criar obra</button>
     </div>
   </div>
 </div>
@@ -567,6 +569,17 @@ function desenhar(){
   // contador de obras ativas — mesmo criterio da coluna "Concluidas": etapa atual null = concluida
   const elCont=$('contadorNum');
   if(elCont){ elCont.textContent = obras.filter(function(o){ return etapaAtualNumero(o.id)!==null; }).length; }
+  // separa as ativas em "documentação" x "iniciadas": a obra conta como iniciada quando
+  // a etapa atual dela já é a Alvenaria (23) ou qualquer uma depois disso
+  const ETAPA_INICIO_OBRA = 23;
+  let qtdDoc=0, qtdIni=0;
+  obras.forEach(function(o){
+    const n = etapaAtualNumero(o.id);
+    if(n===null) return;
+    if(n >= ETAPA_INICIO_OBRA) qtdIni++; else qtdDoc++;
+  });
+  if($('contadorDocumental')) $('contadorDocumental').textContent = qtdDoc;
+  if($('contadorIniciadas')) $('contadorIniciadas').textContent = qtdIni;
   // contador de obras entregues — as que estão na coluna "Concluídas" (etapa atual null)
   const elEnt=$('contadorEntregues');
   if(elEnt){ elEnt.textContent = obras.filter(function(o){ return etapaAtualNumero(o.id)===null; }).length; }
@@ -744,15 +757,27 @@ async function moverObraParaEtapa(obraId, etapaDestinoNumero){
 function esc(s){return String(s||'').replace(/[<>&]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;'}[c];});}
 
 function abrirNovaObra(){ $('novaNome').value=''; $('novaEndereco').value=''; $('mdNova').classList.add('on'); }
+// trava contra clique duplo: o mesmo clique chegou a disparar 2 gravações com 2ms de
+// diferença (mouse/touchpad "quicando"), criando a obra em dobro. Enquanto grava, ignora.
+let salvandoObra=false;
 async function salvarNovaObra(){
+  if(salvandoObra) return;
   const nome=$('novaNome').value.trim();
   if(!nome){ alert('Digite o nome da obra.'); return; }
-  const {error}=await db.from('doc_obras').insert({
-    nome, endereco:$('novaEndereco').value.trim()||null, corretor_id:eu.id
-  });
-  if(error){ alert('Erro: '+error.message); return; }
-  $('mdNova').classList.remove('on');
-  carregarTudo();
+  salvandoObra=true;
+  const btn=$('btnCriarObra');
+  if(btn){ btn.disabled=true; btn.textContent='Criando...'; }
+  try{
+    const {error}=await db.from('doc_obras').insert({
+      nome, endereco:$('novaEndereco').value.trim()||null, corretor_id:eu.id
+    });
+    if(error){ alert('Erro: '+error.message); return; }
+    $('mdNova').classList.remove('on');
+    carregarTudo();
+  } finally {
+    salvandoObra=false;
+    if(btn){ btn.disabled=false; btn.textContent='Criar obra'; }
+  }
 }
 
 let obraAbertaId=null;
@@ -917,7 +942,15 @@ function avisoDoc(msg, ruim){
   el._t=setTimeout(function(){el.style.display='none';}, 4000);
 }
 
+// mesma trava pros checks das etapas — clique duplo marcava e desmarcava em seguida
+const etapasGravando = {};
 async function toggleEtapa(obraId, numero){
+  const chave=obraId+'|'+numero;
+  if(etapasGravando[chave]) return;
+  etapasGravando[chave]=true;
+  try{ await toggleEtapaExec(obraId, numero); } finally { delete etapasGravando[chave]; }
+}
+async function toggleEtapaExec(obraId, numero){
   const atual = (progresso[obraId]||{})[numero]||{};
   const novoValor = !atual.concluida;
   const {data, error}=await db.from('doc_progresso').update({
@@ -940,6 +973,12 @@ async function toggleEtapa(obraId, numero){
 // funciona pra qualquer quantidade de responsáveis — grava num JSON {nome: true/false}
 // em vez de colunas fixas confirmado_parte1/parte2, que só aguentavam duas pessoas
 async function confirmarParte(obraId, numero, parte){
+  const chave=obraId+'|'+numero;
+  if(etapasGravando[chave]) return;
+  etapasGravando[chave]=true;
+  try{ await confirmarParteExec(obraId, numero, parte); } finally { delete etapasGravando[chave]; }
+}
+async function confirmarParteExec(obraId, numero, parte){
   const etapa = etapas.find(function(e){return e.numero===numero;});
   const nomes = nomesDaEtapa(etapa);
   const nomeParte = nomes[parte-1];
