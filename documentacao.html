@@ -226,7 +226,7 @@ button,input,select,textarea{font-family:inherit;font-size:14px;}
       <div class="contador-obras" title="Obras ativas — as concluídas não entram na conta"><span class="contador-num" id="contadorNum">–</span><span class="contador-lbl">em<br>andamento</span></div>
       <div class="contador-obras" title="Obras ativas que ainda estão na parte de documentação (antes da Alvenaria)"><span class="contador-num" id="contadorDocumental" style="color:var(--text);">–</span><span class="contador-lbl">em<br>documentação</span></div>
       <div class="contador-obras" title="Obras em construção (da Alvenaria até a Finalização)"><span class="contador-num" id="contadorIniciadas" style="color:#f59e0b;">–</span><span class="contador-lbl">obras<br>iniciadas</span></div>
-      <div class="contador-obras" title="Obra construída, ainda em entrega / Habite-se / averbação / última medição (etapa Entrega em diante)"><span class="contador-num" id="contadorPosObra" style="color:#a855f7;">–</span><span class="contador-lbl">pós-<br>obra</span></div>
+      <div class="contador-obras" title="Obra construída, ainda em entrega / Habite-se / averbação / última medição (etapa Entrega em diante)"><span class="contador-num" id="contadorPosObra" style="color:#a855f7;">–</span><span class="contador-lbl">em<br>regularização</span></div>
       <div class="contador-obras" title="Obras com todas as etapas concluídas (coluna Concluídas)"><span class="contador-num" id="contadorEntregues" style="color:var(--green,#22c55e);">–</span><span class="contador-lbl">obras<br>entregues</span></div>
       <input type="text" class="busca" id="busca" placeholder="Buscar por nome ou endereço" oninput="desenhar()">
       <button class="btn btn-p" style="margin-left:auto;white-space:nowrap;" onclick="abrirNovaObra()">+ Nova obra</button>
@@ -572,7 +572,7 @@ function desenhar(){
   if(elCont){ elCont.textContent = obras.filter(function(o){ return etapaAtualNumero(o.id)!==null; }).length; }
   // separa as ativas em "documentação" x "iniciadas": a obra conta como iniciada quando
   // a etapa atual dela já é a Alvenaria (23) ou qualquer uma depois disso
-  // e "pós-obra": casa construída, a partir da etapa Entrega (26) — Habite-se, averbação, última medição
+  // e "em regularização": casa construída, a partir da etapa Entrega (26) — Habite-se, averbação, última medição
   const ETAPA_INICIO_OBRA = 23;
   const ETAPA_POS_OBRA = 26;
   let qtdDoc=0, qtdIni=0, qtdPos=0;
